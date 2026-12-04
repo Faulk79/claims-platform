@@ -1,0 +1,331 @@
+<div class="app-shell">
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Harbor Claims home">
+      <span class="brand-mark">H</span>
+      <span>harbor<span class="brand-light">claims</span></span>
+    </a>
+    <div class="topbar-right">
+      <span class="local-badge"><span></span> LOCAL PROTOTYPE</span>
+      <div class="role-switch" aria-label="Choose portal view">
+        <button type="button" [class.active]="role === 'claimant'" (click)="setRole('claimant')">Claimant</button>
+        <button type="button" [class.active]="role === 'staff'" (click)="setRole('staff')">Claims team</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-heading">
+      <div>
+        <p class="eyebrow">{{ role === 'staff' ? 'OPERATIONS WORKSPACE' : 'CLAIMANT PORTAL' }}</p>
+        <h1>{{ role === 'staff' ? 'Claims at a glance' : 'Here when you need us.' }}</h1>
+        <p class="intro">
+          {{ role === 'staff'
+            ? 'Review incoming claims, coordinate follow-up, and keep decisions moving.'
+            : 'Tell us what happened or check in on a claim you have already reported.' }}
+        </p>
+      </div>
+      <div class="market-note"><span class="market-dot"></span> Six APAC markets</div>
+    </section>
+
+    @if (error) {
+      <div class="alert error-alert" role="alert">
+        <span>{{ error }}</span>
+        <button type="button" aria-label="Dismiss error" (click)="error = ''">×</button>
+      </div>
+    }
+    @if (notice) {
+      <div class="alert success-alert" role="status">
+        <span>{{ notice }}</span>
+        <button type="button" aria-label="Dismiss message" (click)="notice = ''">×</button>
+      </div>
+    }
+
+    @if (role === 'claimant') {
+      <section class="panel claimant-panel">
+        <div class="panel-tabs" role="tablist" aria-label="Claimant actions">
+          <button type="button" role="tab" [attr.aria-selected]="claimantView === 'report'"
+            [class.selected]="claimantView === 'report'" (click)="setClaimantView('report')">
+            Report an incident
+          </button>
+          <button type="button" role="tab" [attr.aria-selected]="claimantView === 'track'"
+            [class.selected]="claimantView === 'track'" (click)="setClaimantView('track')">
+            Track a claim
+          </button>
+        </div>
+
+        @if (claimantView === 'report') {
+          <div class="form-intro">
+            <div>
+              <p class="eyebrow">NEW NOTIFICATION</p>
+              <h2>Start your claim</h2>
+              <p>Share the essentials. Your reference will appear as soon as you submit.</p>
+            </div>
+            <span class="step-badge">01 <span>/ 02</span></span>
+          </div>
+          <form [formGroup]="claimForm" (ngSubmit)="createClaim()" class="claim-form">
+            <label>
+              <span>Market</span>
+              <select formControlName="market">
+                @for (market of markets; track market.code) {
+                  <option [value]="market.code">{{ market.name }} · {{ market.currency }}</option>
+                }
+              </select>
+            </label>
+            <label>
+              <span>Claim type</span>
+              <select formControlName="claimType">
+                <option value="Motor">Motor</option>
+                <option value="Property">Property</option>
+              </select>
+            </label>
+            <label>
+              <span>Policy number</span>
+              <input formControlName="policyNumber" placeholder="e.g. DEMO-AU-1042" autocomplete="off">
+            </label>
+            <label>
+              <span>Incident date</span>
+              <input type="date" formControlName="incidentDate" [max]="today">
+            </label>
+            <label>
+              <span>Your name</span>
+              <input formControlName="claimantName" autocomplete="name" placeholder="Full name">
+            </label>
+            <label>
+              <span>Email address</span>
+              <input type="email" formControlName="email" autocomplete="email" placeholder="you@example.com">
+            </label>
+            <label class="full-width">
+              <span>What happened?</span>
+              <textarea rows="4" formControlName="description" placeholder="Tell us when and where the incident happened, and what was affected."></textarea>
+            </label>
+            <label>
+              <span>Estimated loss <small>in the market's local currency</small></span>
+              <input type="number" min="0.01" step="0.01" formControlName="estimatedLoss" placeholder="0.00">
+            </label>
+            <div class="form-footnote">
+              <span class="privacy-icon">i</span>
+              This local prototype stores sample claim details on this device only.
+            </div>
+            <div class="form-actions full-width">
+              <button class="primary-button" type="submit" [disabled]="submitting">
+                {{ submitting ? 'Submitting…' : 'Submit claim' }} <span aria-hidden="true">→</span>
+              </button>
+            </div>
+          </form>
+        } @else {
+          <div class="form-intro">
+            <div>
+              <p class="eyebrow">CLAIM STATUS</p>
+              <h2>Find your claim</h2>
+              <p>Enter the reference from your submission confirmation.</p>
+            </div>
+          </div>
+          <form class="track-search" (ngSubmit)="trackClaim()">
+            <label class="sr-only" for="claim-reference">Claim reference</label>
+            <input id="claim-reference" name="reference" [(ngModel)]="trackReference"
+              placeholder="e.g. CLM-261204-A1B2C3D4" autocomplete="off">
+            <button type="submit" class="primary-button">Look up claim <span aria-hidden="true">→</span></button>
+          </form>
+
+          @if (trackedClaim; as claim) {
+            <article class="tracking-card">
+              <div class="tracking-header">
+                <div>
+                  <p class="eyebrow">CLAIM REFERENCE</p>
+                  <h3>{{ claim.reference }}</h3>
+                  <p class="muted">{{ claim.claimType }} · {{ claim.market }} · Incident {{ claim.incidentDate | date:'mediumDate' }}</p>
+                </div>
+                <span class="status-pill" [class]="'status-pill ' + claim.status.toLowerCase()">
+                  {{ statusLabel(claim.status) }}
+                </span>
+              </div>
+              <div class="progress-track">
+                <span [class.done]="claim.status !== 'Submitted'">Received</span>
+                <i [class.done]="claim.status !== 'Submitted'"></i>
+                <span [class.done]="claim.status === 'Approved' || claim.status === 'Rejected' || claim.status === 'Settled'">Review</span>
+                <i [class.done]="claim.status === 'Approved' || claim.status === 'Rejected' || claim.status === 'Settled'"></i>
+                <span [class.done]="claim.status === 'Approved' || claim.status === 'Settled' || claim.status === 'Rejected'">Outcome</span>
+              </div>
+              @if (claim.decisionReason) {
+                <div class="decision-callout">
+                  <strong>Decision update</strong>
+                  <p>{{ claim.decisionReason }}</p>
+                </div>
+              }
+              @if (claim.status === 'InformationRequested') {
+                <form class="information-form" (ngSubmit)="provideInformation()">
+                  <h4>Send the requested information</h4>
+                  <p>Reply to the claims team. Document names are recorded as metadata in this demo; files are not uploaded.</p>
+                  <label>
+                    <span>Your message</span>
+                    <textarea name="additional-message" rows="3" [(ngModel)]="additionalMessage" required></textarea>
+                  </label>
+                  <label>
+                    <span>Document names <small>optional, comma-separated</small></span>
+                    <input name="document-names" [(ngModel)]="documentNames" placeholder="photos.jpg, repair-estimate.pdf">
+                  </label>
+                  <button class="primary-button" type="submit">Send information</button>
+                </form>
+              }
+              @if (claim.notes.length) {
+                <div class="activity-list">
+                  <h4>Updates</h4>
+                  @for (note of claim.notes; track note.createdAt) {
+                    <div class="activity-item">
+                      <span class="activity-dot"></span>
+                      <div><p>{{ note.message }}</p><small>{{ note.author }} · {{ note.createdAt | date:'medium' }}</small></div>
+                    </div>
+                  }
+                </div>
+              }
+            </article>
+          }
+        }
+      </section>
+    } @else {
+      <section class="dashboard-grid">
+        <article class="metric-card primary-metric">
+          <div class="metric-top"><span>OPEN CLAIMS</span><span class="metric-icon">↗</span></div>
+          <strong>{{ dashboard?.openClaims ?? '—' }}</strong>
+          <p>Across all six markets</p>
+        </article>
+        <article class="metric-card">
+          <div class="metric-top"><span>AWAITING CLAIMANT</span><span class="metric-icon amber">!</span></div>
+          <strong>{{ dashboard?.awaitingClaimant ?? '—' }}</strong>
+          <p>Information requested</p>
+        </article>
+        <article class="metric-card exposure-card">
+          <div class="metric-top"><span>OPEN EXPOSURE</span><span class="metric-icon green">◉</span></div>
+          <div class="exposure-list">
+            @for (item of dashboard?.exposureByMarket ?? []; track item.market) {
+              <span><b>{{ item.market }}</b><strong>{{ item.amount | currency:item.currency:'symbol-narrow':'1.0-0' }}</strong></span>
+            } @empty {
+              <span class="muted">No open exposure</span>
+            }
+          </div>
+        </article>
+      </section>
+
+      <section class="staff-layout">
+        <div class="queue-panel panel">
+          <div class="queue-heading">
+            <div>
+              <p class="eyebrow">CLAIMS OPERATIONS</p>
+              <h2>Team queue <span class="count-badge">{{ claims.length }}</span></h2>
+            </div>
+            <label class="filter-label">
+              <span class="sr-only">Filter by status</span>
+              <select [ngModel]="statusFilter" (ngModelChange)="setFilter($event)" aria-label="Filter by status">
+                @for (filter of filters; track filter) {
+                  <option [value]="filter">{{ filter === 'All' ? 'All statuses' : statusLabel(filter) }}</option>
+                }
+              </select>
+            </label>
+          </div>
+          <div class="queue-list">
+            @for (claim of claims; track claim.id) {
+              <button type="button" class="queue-row" [class.active]="selectedClaim?.id === claim.id" (click)="selectClaim(claim)">
+                <span class="queue-avatar">{{ claim.claimantName.charAt(0) }}</span>
+                <span class="queue-main">
+                  <span class="queue-title">{{ claim.claimantName }} <small>{{ claim.reference }}</small></span>
+                  <span class="queue-subtitle">{{ claim.market }} · {{ claim.claimType }} · {{ claim.updatedAt | date:'MMM d' }}</span>
+                </span>
+                <span class="status-pill compact" [class]="'status-pill compact ' + claim.status.toLowerCase()">{{ statusLabel(claim.status) }}</span>
+                <span class="row-arrow" aria-hidden="true">›</span>
+              </button>
+            } @empty {
+              <div class="empty-state"><span class="empty-icon">⌕</span><strong>No claims in this view</strong><p>Try another status filter.</p></div>
+            }
+          </div>
+        </div>
+
+        <aside class="workload-panel panel">
+          <p class="eyebrow">TEAM CAPACITY</p>
+          <h2>Workload</h2>
+          <p class="muted">Open claims by handler</p>
+          @for (member of dashboard?.workload ?? []; track member.staffName) {
+            <div class="workload-item">
+              <div class="workload-name"><span class="staff-avatar">{{ member.staffName === 'Unassigned' ? '?' : member.staffName.charAt(0) }}</span><span>{{ member.staffName }}</span><strong>{{ member.openClaims }}</strong></div>
+              <div class="workload-bar"><span [style.width.%]="dashboard?.openClaims ? member.openClaims / dashboard!.openClaims * 100 : 0"></span></div>
+            </div>
+          } @empty {
+            <p class="muted">No active workload.</p>
+          }
+        </aside>
+      </section>
+
+      @if (selectedClaim; as claim) {
+        <section class="panel detail-panel">
+          <div class="detail-heading">
+            <div>
+              <p class="eyebrow">CLAIM DETAILS · {{ claim.reference }}</p>
+              <h2>{{ claim.claimantName }} <span class="status-pill" [class]="'status-pill ' + claim.status.toLowerCase()">{{ statusLabel(claim.status) }}</span></h2>
+              <p class="muted">{{ claim.email }} · Policy {{ claim.policyNumber }} · {{ claim.market }} {{ currencyFor(claim.market) }}</p>
+            </div>
+            <button type="button" class="text-button" (click)="selectedClaim = null">Close ×</button>
+          </div>
+          <div class="claim-facts">
+            <div><small>INCIDENT</small><strong>{{ claim.claimType }} · {{ claim.incidentDate | date:'mediumDate' }}</strong></div>
+            <div><small>ESTIMATED LOSS</small><strong>{{ claim.estimatedLoss | currency:currencyFor(claim.market) }}</strong></div>
+            <div><small>RESERVE</small><strong>{{ claim.reserve | currency:currencyFor(claim.market) }}</strong></div>
+            <div><small>ASSIGNED TO</small><strong>{{ claim.assignedTo ?? 'Unassigned' }}</strong></div>
+          </div>
+          <div class="claim-description"><small>INCIDENT DESCRIPTION</small><p>{{ claim.description }}</p></div>
+          @if (claim.documents.length) {
+            <div class="documents-list"><small>DOCUMENTS RECORDED</small><span>@for (document of claim.documents; track document) { <span class="document-chip">▤ {{ document }}</span> }</span></div>
+          }
+          <div class="staff-actions">
+            @if (claim.status === 'Submitted' || claim.status === 'UnderReview') {
+              <div class="action-card">
+                <h3>Assignment</h3>
+                <p>Pick up or reassign this claim.</p>
+                <label><span>Handler</span><input [(ngModel)]="assignedStaff" maxlength="80"></label>
+                <button class="secondary-button" type="button" (click)="assignClaim()">Assign claim</button>
+              </div>
+            }
+            @if (claim.status === 'UnderReview') {
+              <div class="action-card">
+                <h3>Request information</h3>
+                <p>Move the claim to the claimant follow-up queue.</p>
+                <label><span>Message to claimant</span><textarea rows="2" [(ngModel)]="informationRequest"></textarea></label>
+                <button class="secondary-button" type="button" (click)="requestMoreInformation()">Request information</button>
+              </div>
+              <div class="action-card">
+                <h3>Record decision</h3>
+                <p>A reason is shared with the claimant.</p>
+                <label><span>Decision reason</span><textarea rows="2" [(ngModel)]="decisionReason"></textarea></label>
+                <label><span>Reserve · {{ currencyFor(claim.market) }}</span><input type="number" min="0" [max]="claim.estimatedLoss" step="0.01" [(ngModel)]="reserveInput"></label>
+                <div class="decision-buttons">
+                  <button class="primary-button" type="button" (click)="decide('Approved')">Approve</button>
+                  <button class="reject-button" type="button" (click)="decide('Rejected')">Reject</button>
+                </div>
+              </div>
+            }
+            @if (claim.status === 'Approved') {
+              <div class="action-card settlement-card">
+                <h3>Ready for settlement</h3>
+                <p>Confirm settlement to close this claim.</p>
+                <button class="primary-button" type="button" (click)="settleClaim()">Record settlement</button>
+              </div>
+            }
+            @if (claim.status === 'InformationRequested') {
+              <div class="action-card settlement-card">
+                <h3>Waiting for claimant</h3>
+                <p>The claimant can add information from the shared portal using their claim reference.</p>
+              </div>
+            }
+          </div>
+          @if (claim.notes.length) {
+            <div class="staff-notes">
+              <h3>Activity</h3>
+              @for (note of claim.notes; track note.createdAt) {
+                <div class="staff-note"><span class="activity-dot"></span><p><strong>{{ note.author }}</strong> · {{ note.createdAt | date:'medium' }}<br>{{ note.message }}</p></div>
+              }
+            </div>
+          }
+        </section>
+      }
+    }
+    <footer><span>Harbor Claims · Local prototype</span><span>Demo data only · Not for production use</span></footer>
+  </main>
+</div>
